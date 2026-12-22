@@ -1,17 +1,61 @@
 {
-	"geode": "6.1.0",
-	"gd": {
-		"win": "2.2091",
-		"android": "2.2091",
-		"mac": "2.2091",
-		"ios": "2.2091"
-	},
-	"id": "areoxgmd.macro-clicks",
-	"name": "Macro Clicks",
-	"version": "v1.0.0",
-	"developer": "areoxgmd",
-	"description": "This mod makes it so when macros play a successful input, it will show a dot on the side.",
-	"dependencies": {
-		"geode.node-ids": ">=v1.25.1"
-	}
+  "geode": "4.9.0",
+  "gd": {
+    "android": "2.209"
+  },
+  "version": "v1.0.0",
+  "id": "areoxgmd.bot-click-dot",
+  "name": "Bot Inputs",
+  "developer": "areoxgmd",
+  "description": "Shows a dot on the side of the screen while a bot is holding a click.",
+  "settings": {
+    "dot-side": {
+      "type": "string",
+      "default": "Left",
+      "one-of": ["Left", "Right"],
+      "name": "Dot side",
+      "description": "Which side of the screen the dot appears on."
+    },
+    "show-all-input": {
+      "type": "bool",
+      "default": false,
+      "name": "Show dot for ALL input (debug)",
+      "description": "Also show the dot for your own taps. Useful to test the dot itself"
+    },
+    "dot-radius": {
+      "type": "float",
+      "default": 10.0,
+      "min": 3.0,
+      "max": 40.0,
+      "name": "Dot size"
+    },
+    "dot-jitter": {
+      "type": "float",
+      "default": 8.0,
+      "min": 0.0,
+      "max": 30.0,
+      "name": "Position vary",
+      "description": "How far the dot may go from its thinking space, in pixels lololo"
+    },
+    "left-margin": {
+      "type": "float",
+      "default": 24.0,
+      "min": 5.0,
+      "max": 120.0,
+      "name": "Distance from screen edges"
+    },
+    "human-window-ms": {
+      "type": "int",
+      "default": 250,
+      "min": 50,
+      "max": 1000,
+      "name": "Human input window (ms)",
+      "description": "A button event within a real screen touch"
+    },
+    "dot-color": {
+      "type": "rgba",
+      "default": [255, 255, 255, 220],
+      "name": "Dot color"
+    }
+  }
 }
