@@ -1,11 +1,11 @@
 {
-  "geode": "4.9.0",
+  "geode": "6.1.0",
   "gd": {
-    "android": "2.209"
+    "android": "2.2091"
   },
   "version": "v1.0.0",
   "id": "areoxgmd.bot-click-dot",
-  "name": "Bot Inputs",
+  "name": "Bot Click Dot",
   "developer": "areoxgmd",
   "description": "Shows a dot on the side of the screen while a bot is holding a click.",
   "settings": {
@@ -20,7 +20,7 @@
       "type": "bool",
       "default": false,
       "name": "Show dot for ALL input (debug)",
-      "description": "Also show the dot for your own taps. Useful to test the dot itself"
+      "description": "Also show the dot for your own taps. Useful to test the dot itself."
     },
     "dot-radius": {
       "type": "float",
@@ -34,15 +34,15 @@
       "default": 8.0,
       "min": 0.0,
       "max": 30.0,
-      "name": "Position vary",
-      "description": "How far the dot may go from its thinking space, in pixels lololo"
+      "name": "Position variation",
+      "description": "How far the dot may wander from its zone, in pixels."
     },
     "left-margin": {
       "type": "float",
       "default": 24.0,
       "min": 5.0,
       "max": 120.0,
-      "name": "Distance from screen edges"
+      "name": "Distance from screen edge"
     },
     "human-window-ms": {
       "type": "int",
@@ -50,7 +50,7 @@
       "min": 50,
       "max": 1000,
       "name": "Human input window (ms)",
-      "description": "A button event within a real screen touch"
+      "description": "A button event within this time of a real screen touch counts as human."
     },
     "dot-color": {
       "type": "rgba",
