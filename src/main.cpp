@@ -1,11 +1,13 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
+#include <Geode/modify/PlayerObject.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/UILayer.hpp>
 
 #include <algorithm>
 #include <chrono>
 #include <random>
+#include <string>
 #include <unordered_map>
 
 using namespace geode::prelude;
@@ -28,10 +30,6 @@ namespace {
     float randRange(float lo, float hi) {
         if (hi <= lo) return lo;
         return std::uniform_real_distribution<float>(lo, hi)(rng());
-    }
-
-    int keyFor(int button, bool isPlayer1) {
-        return (button << 1) | (isPlayer1 ? 1 : 0);
     }
 
     bool recent(Clock::time_point t) {
@@ -58,26 +56,34 @@ namespace {
 
     void spawnDot(int key) {
         auto pl = PlayLayer::get();
-        if (!pl || !pl->m_uiLayer) return;
-
-        removeDot(key);
+        if (!pl || !pl->m_uiLayer) {
+            log::info("BCD: no PlayLayer/UILayer, cannot draw");
+            return;
+        }
 
         auto mod     = Mod::get();
         float radius = static_cast<float>(mod->getSettingValue<double>("dot-radius"));
         float jitter = static_cast<float>(mod->getSettingValue<double>("dot-jitter"));
         float margin = static_cast<float>(mod->getSettingValue<double>("left-margin"));
         auto color   = mod->getSettingValue<ccColor4B>("dot-color");
+        bool right   = mod->getSettingValue<std::string>("dot-side") == "Right";
 
         auto win = CCDirector::get()->getWinSize();
 
-        // Several small zones down the left edge; each click picks one,
+        // Several small zones down the chosen edge; each click picks one,
         // then wanders a little inside it.
         static constexpr float zones[] = {0.30f, 0.40f, 0.50f, 0.60f, 0.70f};
         int zone = std::uniform_int_distribution<int>(0, 4)(rng());
 
-        float x = margin + randRange(-jitter, jitter);
+        float x;
+        if (right) {
+            x = win.width - margin + randRange(-jitter, jitter);
+            x = std::min(x, win.width - radius - 2.f);
+        } else {
+            x = margin + randRange(-jitter, jitter);
+            x = std::max(x, radius + 2.f);
+        }
         float y = win.height * zones[zone] + randRange(-jitter, jitter);
-        x = std::max(x, radius + 2.f);
 
         auto dot = CCDrawNode::create();
         dot->drawDot(ccp(0.f, 0.f), radius, ccc4FFromccc4B(color));
@@ -86,6 +92,31 @@ namespace {
         pl->m_uiLayer->addChild(dot);
 
         g_dots[key] = dot;
+        log::info("BCD: dot spawned at {}, {}", x, y);
+    }
+
+    // Called for every button press/release in a real level.
+    // Both hooks below call this; a second press while held is ignored.
+    void onButton(const char* source, bool down, int button, bool secondPlayer) {
+        bool human   = recent(down ? g_lastHumanDown : g_lastHumanUp);
+        bool showAll = Mod::get()->getSettingValue<bool>("show-all-input");
+
+        log::info("BCD[{}]: {} button={} p2={} human={} showAll={}",
+                  source, down ? "press" : "release", button, secondPlayer, human, showAll);
+
+        if (human && !showAll) return; // real player: no dot
+
+        int key = (button << 1) | (secondPlayer ? 1 : 0);
+        if (down) {
+            if (!g_dots.count(key)) spawnDot(key);   // already held: keep same dot
+        } else {
+            removeDot(key);                          // dot lasts until release
+        }
+    }
+
+    bool inPlayLayer(PlayerObject* p) {
+        auto pl = PlayLayer::get();
+        return pl && (pl->m_player1 == p || pl->m_player2 == p);
     }
 }
 
@@ -105,7 +136,7 @@ class $modify(BCDUILayer, UILayer) {
     }
 };
 
-// --- Every press/release ends up here, human or bot ------------------------
+// --- Hook 1: button input at the game layer --------------------------------
 class $modify(BCDGameLayer, GJBaseGameLayer) {
     void handleButton(bool down, int button, bool isPlayer1) {
         GJBaseGameLayer::handleButton(down, button, isPlayer1);
@@ -113,14 +144,21 @@ class $modify(BCDGameLayer, GJBaseGameLayer) {
         auto pl = PlayLayer::get();
         if (!pl || static_cast<GJBaseGameLayer*>(pl) != this) return; // ignore editor
 
-        bool human   = recent(down ? g_lastHumanDown : g_lastHumanUp);
-        bool showAll = Mod::get()->getSettingValue<bool>("show-all-input");
+        onButton("game", down, button, !isPlayer1);
+    }
+};
 
-        if (human && !showAll) return; // real player: no dot
-
-        int key = keyFor(button, isPlayer1);
-        if (down) spawnDot(key);   // dot appears on click...
-        else      removeDot(key);  // ...and lasts exactly until release
+// --- Hook 2: button input at the player ------------------------------------
+class $modify(BCDPlayerObject, PlayerObject) {
+    bool pushButton(PlayerButton button) {
+        bool res = PlayerObject::pushButton(button);
+        if (inPlayLayer(this)) onButton("player", true, static_cast<int>(button), m_isSecondPlayer);
+        return res;
+    }
+    bool releaseButton(PlayerButton button) {
+        bool res = PlayerObject::releaseButton(button);
+        if (inPlayLayer(this)) onButton("player", false, static_cast<int>(button), m_isSecondPlayer);
+        return res;
     }
 };
 
