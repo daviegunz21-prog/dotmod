@@ -1,5 +1,5 @@
-.github/workflows/build.yml
 name: Build Geode Mod
+
 on:
   workflow_dispatch:
   push:
@@ -11,14 +11,14 @@ jobs:
     name: Android32
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
       - name: Build the mod
         id: build
         uses: geode-sdk/build-geode-mod@main
         with:
           target: Android32
       - name: Upload mod
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v4
         with:
           name: ModOutput
           path: ${{ steps.build.outputs.build-output }}
