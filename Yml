@@ -1,4 +1,3 @@
-.github/workflows/build.yml
 name: Build Geode Mod
 
 on:
@@ -11,16 +10,26 @@ jobs:
   build:
     name: Android32
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v7
+
       - name: Build the mod
-        id: build
         uses: geode-sdk/build-geode-mod@main
         with:
+          combine: true
           target: Android32
-      - name: Upload mod
-        uses: actions/upload-artifact@v7
+
+  package:
+    name: Package builds
+    runs-on: ubuntu-latest
+    needs: ['build']
+
+    steps:
+      - uses: geode-sdk/build-geode-mod/combine@main
+        id: build
+
+      - uses: actions/upload-artifact@v7
         with:
-          name: ModOutput
+          name: Build Output
           path: ${{ steps.build.outputs.build-output }}
-          
