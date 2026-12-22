@@ -1,100 +1,137 @@
-/**
- * Include the Geode headers.
- */
 #include <Geode/Geode.hpp>
+#include <Geode/modify/GJBaseGameLayer.hpp>
+#include <Geode/modify/PlayLayer.hpp>
+#include <Geode/modify/UILayer.hpp>
 
-/**
- * Brings cocos2d and all Geode namespaces to the current scope.
- */
+#include <algorithm>
+#include <chrono>
+#include <random>
+#include <unordered_map>
+
 using namespace geode::prelude;
 
-/**
- * `$modify` lets you extend and modify GD's classes.
- * To hook a function in Geode, simply $modify the class
- * and write a new function definition with the signature of
- * the function you want to hook.
- *
- * Here we use the overloaded `$modify` macro to set our own class name,
- * so that we can use it for button callbacks.
- *
- * Notice the header being included, you *must* include the header for
- * the class you are modifying, or you will get a compile error.
- *
- * Another way you could do this is like this:
- *
- * struct MyMenuLayer : Modify<MyMenuLayer, MenuLayer> {};
- */
-#include <Geode/modify/MenuLayer.hpp>
-class $modify(MyMenuLayer, MenuLayer) {
-	/**
-	 * Typically classes in GD are initialized using the `init` function, (though not always!),
-	 * so here we use it to add our own button to the bottom menu.
-	 *
-	 * Note that for all hooks, your signature has to *match exactly*,
-	 * `void init()` would not place a hook!
-	*/
-	bool init() {
-		/**
-		 * We call the original init function so that the
-		 * original class is properly initialized.
-		 */
-		if (!MenuLayer::init()) {
-			return false;
-		}
+namespace {
+    using Clock = std::chrono::steady_clock;
 
-		/**
-		 * You can use methods from the `geode::log` namespace to log messages to the console,
-		 * being useful for debugging and such. See this page for more info about logging:
-		 * https://docs.geode-sdk.org/tutorials/logging
-		*/
-		log::debug("Hello from my MenuLayer::init hook! This layer has {} children.", this->getChildrenCount());
+    // Last time a REAL finger touch pressed / released the game screen.
+    Clock::time_point g_lastHumanDown = Clock::time_point::min();
+    Clock::time_point g_lastHumanUp   = Clock::time_point::min();
 
-		/**
-		 * See this page for more info about buttons
-		 * https://docs.geode-sdk.org/tutorials/buttons
-		*/
-		auto myButton = CCMenuItemSpriteExtra::create(
-			CCSprite::createWithSpriteFrameName("GJ_likeBtn_001.png"),
-			this,
-			/**
-			 * Here we use the name we set earlier for our modify class.
-			*/
-			menu_selector(MyMenuLayer::onMyButton)
-		);
+    // One dot per (button, player) while that button is held by a bot.
+    std::unordered_map<int, Ref<CCDrawNode>> g_dots;
 
-		/**
-		 * Here we access the `bottom-menu` node by its ID, and add our button to it.
-		 * Node IDs are a Geode feature, see this page for more info about it:
-		 * https://docs.geode-sdk.org/tutorials/nodetree
-		*/
-		auto menu = this->getChildByID("bottom-menu");
-		menu->addChild(myButton);
+    std::mt19937& rng() {
+        static std::mt19937 gen{std::random_device{}()};
+        return gen;
+    }
 
-		/**
-		 * The `_spr` string literal operator just prefixes the string with
-		 * your mod id followed by a slash. This is good practice for setting your own node ids.
-		*/
-		myButton->setID("my-button"_spr);
+    float randRange(float lo, float hi) {
+        if (hi <= lo) return lo;
+        return std::uniform_real_distribution<float>(lo, hi)(rng());
+    }
 
-		/**
-		 * We update the layout of the menu to ensure that our button is properly placed.
-		 * This is yet another Geode feature, see this page for more info about it:
-		 * https://docs.geode-sdk.org/tutorials/layouts
-		*/
-		menu->updateLayout();
+    int keyFor(int button, bool isPlayer1) {
+        return (button << 1) | (isPlayer1 ? 1 : 0);
+    }
 
-		/**
-		 * We return `true` to indicate that the class was properly initialized.
-		 */
-		return true;
-	}
+    bool recent(Clock::time_point t) {
+        if (t == Clock::time_point::min()) return false;
+        auto ms = Mod::get()->getSettingValue<int64_t>("human-window-ms");
+        return Clock::now() - t <= std::chrono::milliseconds(ms);
+    }
 
-	/**
-	 * This is the callback function for the button we created earlier.
-	 * The signature for button callbacks must always be the same,
-	 * return type `void` and taking a `CCObject*`.
-	*/
-	void onMyButton(CCObject*) {
-		FLAlertLayer::create("Geode", "Hello from my custom mod!", "OK")->show();
-	}
+    void removeDot(int key) {
+        auto it = g_dots.find(key);
+        if (it == g_dots.end()) return;
+        if (it->second) it->second->removeFromParent();
+        g_dots.erase(it);
+    }
+
+    void clearDots() {
+        for (auto& entry : g_dots) {
+            if (entry.second) entry.second->removeFromParent();
+        }
+        g_dots.clear();
+        g_lastHumanDown = Clock::time_point::min();
+        g_lastHumanUp   = Clock::time_point::min();
+    }
+
+    void spawnDot(int key) {
+        auto pl = PlayLayer::get();
+        if (!pl || !pl->m_uiLayer) return;
+
+        removeDot(key);
+
+        auto mod     = Mod::get();
+        float radius = static_cast<float>(mod->getSettingValue<double>("dot-radius"));
+        float jitter = static_cast<float>(mod->getSettingValue<double>("dot-jitter"));
+        float margin = static_cast<float>(mod->getSettingValue<double>("left-margin"));
+        auto color   = mod->getSettingValue<ccColor4B>("dot-color");
+
+        auto win = CCDirector::get()->getWinSize();
+
+        // Several small zones down the left edge; each click picks one,
+        // then wanders a little inside it.
+        static constexpr float zones[] = {0.30f, 0.40f, 0.50f, 0.60f, 0.70f};
+        int zone = std::uniform_int_distribution<int>(0, 4)(rng());
+
+        float x = margin + randRange(-jitter, jitter);
+        float y = win.height * zones[zone] + randRange(-jitter, jitter);
+        x = std::max(x, radius + 2.f);
+
+        auto dot = CCDrawNode::create();
+        dot->drawDot(ccp(0.f, 0.f), radius, ccc4FFromccc4B(color));
+        dot->setPosition(ccp(x, y));
+        dot->setZOrder(10000);
+        pl->m_uiLayer->addChild(dot);
+
+        g_dots[key] = dot;
+    }
+}
+
+// --- Detect REAL finger input (bots skip the touch path) -------------------
+class $modify(BCDUILayer, UILayer) {
+    bool ccTouchBegan(CCTouch* touch, CCEvent* event) {
+        g_lastHumanDown = Clock::now();
+        return UILayer::ccTouchBegan(touch, event);
+    }
+    void ccTouchEnded(CCTouch* touch, CCEvent* event) {
+        g_lastHumanUp = Clock::now();
+        UILayer::ccTouchEnded(touch, event);
+    }
+    void ccTouchCancelled(CCTouch* touch, CCEvent* event) {
+        g_lastHumanUp = Clock::now();
+        UILayer::ccTouchCancelled(touch, event);
+    }
+};
+
+// --- Every press/release ends up here, human or bot ------------------------
+class $modify(BCDGameLayer, GJBaseGameLayer) {
+    void handleButton(bool down, int button, bool isPlayer1) {
+        GJBaseGameLayer::handleButton(down, button, isPlayer1);
+
+        auto pl = PlayLayer::get();
+        if (!pl || static_cast<GJBaseGameLayer*>(pl) != this) return; // ignore editor
+
+        bool human   = recent(down ? g_lastHumanDown : g_lastHumanUp);
+        bool showAll = Mod::get()->getSettingValue<bool>("show-all-input");
+
+        if (human && !showAll) return; // real player: no dot
+
+        int key = keyFor(button, isPlayer1);
+        if (down) spawnDot(key);   // dot appears on click...
+        else      removeDot(key);  // ...and lasts exactly until release
+    }
+};
+
+// --- Cleanup ----------------------------------------------------------------
+class $modify(BCDPlayLayer, PlayLayer) {
+    void resetLevel() {
+        clearDots();
+        PlayLayer::resetLevel();
+    }
+    void onQuit() {
+        clearDots();
+        PlayLayer::onQuit();
+    }
 };
