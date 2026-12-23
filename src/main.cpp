@@ -575,5 +575,4 @@ protected:
         CCPoint box[4] = { ccp(0.f, 0.f), ccp(w, 0.f), ccp(w, h), ccp(0.f, h) };
         ccColor4F bg = {0.f, 0.f, 0.f, 0.5f};
         ccColor4F edge = {1.f, 1.f, 1.f, 0.8f};
-
         
