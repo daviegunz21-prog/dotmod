@@ -290,25 +290,26 @@ namespace {
         log::info("BCD[{}]: {} button={} p2={} human={} showAll={}",
                   source, down ? "press" : "release", button, secondPlayer, human, showAll);
 
+        int key = (button << 1) | (secondPlayer ? 1 : 0);
+        if (!down) {
+            removeDot(key); // always remove, so a dot can't get stuck
+            return;
+        }
+
         if (human && !showAll) return; // real player: no dot
 
-        int key = (button << 1) | (secondPlayer ? 1 : 0);
-        if (down) {
-            if (!g_dots.count(key)) {
-                // Mirrored two-player presses within 40 ms share one recorded click.
-                auto now = Clock::now();
-                int idx;
-                if (g_lastIdx >= 0 && now - g_lastSpawn < std::chrono::milliseconds(40)) {
-                    idx = g_lastIdx;
-                } else {
-                    idx = static_cast<int>(g_clickIdx++);
-                }
-                g_lastSpawn = now;
-                g_lastIdx   = idx;
-                spawnDot(key, idx);
+        if (!g_dots.count(key)) {
+            // Mirrored two-player presses within 40 ms share one recorded click.
+            auto now = Clock::now();
+            int idx;
+            if (g_lastIdx >= 0 && now - g_lastSpawn < std::chrono::milliseconds(40)) {
+                idx = g_lastIdx;
+            } else {
+                idx = static_cast<int>(g_clickIdx++);
             }
-        } else {
-            removeDot(key);
+            g_lastSpawn = now;
+            g_lastIdx   = idx;
+            spawnDot(key, idx);
         }
     }
 
@@ -334,13 +335,14 @@ namespace {
     void recShow();
     void recLayout();
 
+    // Actions run next frame so a button is never deleted during its own tap.
     class RecHandler : public CCObject {
     public:
-        void onRecord(CCObject*) { recStart(); }
-        void onStop(CCObject*)   { recStop(); }
-        void onNo(CCObject*)     { recNo(); }
-        void onHide(CCObject*)   { recHide(); }
-        void onShow(CCObject*)   { recShow(); }
+        void onRecord(CCObject*) { queueInMainThread([] { recStart(); }); }
+        void onStop(CCObject*)   { queueInMainThread([] { recStop(); }); }
+        void onNo(CCObject*)     { queueInMainThread([] { recNo(); }); }
+        void onHide(CCObject*)   { queueInMainThread([] { recHide(); }); }
+        void onShow(CCObject*)   { queueInMainThread([] { recShow(); }); }
     };
 
     Ref<RecHandler> g_handler;
@@ -366,9 +368,10 @@ namespace {
         g_uiRoot->addChild(menu);
 
         auto addBtn = [&](const char* text, SEL_MenuHandler cb, float x, float y, float scale) {
-            auto btn = CCMenuItemSpriteExtra::create(ButtonSprite::create(text), g_handler, cb);
+            auto spr = ButtonSprite::create(text);
+            spr->setScale(scale); // scale the sprite so the tap animation keeps the size
+            auto btn = CCMenuItemSpriteExtra::create(spr, g_handler, cb);
             btn->setPosition(ccp(x, y));
-            btn->setScale(scale);
             menu->addChild(btn);
         };
         auto addLabel = [&](std::string const& text, float x, float y, float scale, ccColor3B col) {
@@ -524,23 +527,11 @@ namespace {
 // ============================================================================
 class DotPreviewPopup : public geode::Popup {
 protected:
-    struct Row { const char* key; const char* label; float lo; float hi; };
+    struct Row { const char* key; const char* label; float lo; float hi; float step; };
     static constexpr int ROWS = 6;
     static inline const Row s_rows[ROWS] = {
-        {"dot-radius",     "Size",           3.f,  40.f},
-        {"dot-opacity",    "Opacity %",      5.f, 100.f},
-        {"left-margin",    "Edge distance",  5.f, 120.f},
-        {"dot-height",     "Height %",       5.f,  95.f},
-        {"dot-drift-step", "Move per click", 0.f,  10.f},
-        {"dot-drift-max",  "Wander area",    0.f,  60.f},
-    };
-
-    CCDrawNode*     m_draw    = nullptr;
-    ButtonSprite*   m_sideSpr = nullptr;
-    CCLabelBMFont*  m_values[ROWS] = {};
-    float           m_scale   = 1.f;
-
-    bool init() {
-        if (!Popup::init(420.f, 300.f)) return false;
-        this->setTitle
-("Bot Click Dot Preview");
+        {"dot-radius",     "Size",           3.f,  40.f, 1.f},
+        {"dot-opacity",    "Opacity %",      5.f, 100.f, 5.f},
+        {"left-margin",    "Edge distance",  5.f, 120.f, 5.f},
+        {"dot-height",     "Height %",       5.f,  95.f, 5.f},
+        {"dot-drift-step", "Move per click", 0.f,  10
