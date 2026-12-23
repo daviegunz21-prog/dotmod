@@ -21,14 +21,11 @@ using namespace geode::prelude;
 namespace {
     using Clock = std::chrono::steady_clock;
 
-    // Last time a REAL finger touch pressed / released the game screen.
     Clock::time_point g_lastHumanDown = Clock::time_point::min();
     Clock::time_point g_lastHumanUp   = Clock::time_point::min();
 
-    // One dot per (button, player) while that button is held by a bot.
     std::unordered_map<int, Ref<CCNode>> g_dots;
 
-    // How far the fallback dot is from its home spot (random walk).
     CCPoint g_offset = ccp(0.f, 0.f);
 
     std::mt19937& rng() {
@@ -42,7 +39,7 @@ namespace {
     }
 
     struct DotCfg {
-        float radius, margin, heightPct, step, maxDrift, opacity; // opacity 0..1
+        float radius, margin, heightPct, step, maxDrift, opacity;
         bool right;
         ccColor4B color;
     };
@@ -69,7 +66,6 @@ namespace {
         return ccp(x, y);
     }
 
-    // A real round dot (drawDot shows up as a square on some phones).
     void drawCircle(CCDrawNode* node, CCPoint center, float r, ccColor4B col, float alphaMul = 1.f) {
         constexpr int N = 40;
         CCPoint v[N];
@@ -88,8 +84,7 @@ namespace {
         return Clock::now() - t <= std::chrono::milliseconds(ms);
     }
 
-    // ---- Recorded finger data ----
-    struct Sample { float t, x, y; };   // ms since touch start, normalized x/y
+    struct Sample { float t, x, y; };
     struct Click  { std::vector<Sample> s; };
 
     std::vector<Click> g_loaded;
@@ -153,7 +148,6 @@ namespace {
         (void)Mod::get()->saveData();
     }
 
-    // ---- Dot that follows a recorded finger path ----
     class FingerDot : public CCNode {
     protected:
         std::vector<Sample> m_path;
@@ -216,7 +210,6 @@ namespace {
         }
     };
 
-    // ---- Dots ----
     void removeDot(int key) {
         auto it = g_dots.find(key);
         if (it == g_dots.end()) return;
@@ -271,15 +264,14 @@ namespace {
     void onButton(bool down, int button, bool secondPlayer) {
         int key = (button << 1) | (secondPlayer ? 1 : 0);
         if (!down) {
-            removeDot(key); // always remove, so a dot can't get stuck
+            removeDot(key);
             return;
         }
 
         bool showAll = Mod::get()->getSettingValue<bool>("show-all-input");
-        if (recent(g_lastHumanDown) && !showAll) return; // real player: no dot
+        if (recent(g_lastHumanDown) && !showAll) return;
 
         if (!g_dots.count(key)) {
-            // Two-player presses within 40 ms share one recorded click.
             auto now = Clock::now();
             int idx;
             if (g_lastIdx >= 0 && now - g_lastSpawn < std::chrono::milliseconds(40)) {
@@ -298,7 +290,6 @@ namespace {
         return pl && (pl->m_player1 == p || pl->m_player2 == p);
     }
 
-    // ---- Recording UI ----
     enum class RecUI { Prompt, Idle, Recording, Collapsed };
 
     RecUI g_ui = RecUI::Idle;
@@ -313,7 +304,6 @@ namespace {
     void recShow();
     void recLayout();
 
-    // Actions run next frame so a button is never deleted during its own tap.
     class RecHandler : public CCObject {
     public:
         void onRecord(CCObject*) { queueInMainThread([] { recStart(); }); }
@@ -452,7 +442,6 @@ namespace {
     void recHide() { g_ui = RecUI::Collapsed; recLayout(); }
     void recShow() { g_ui = g_recording ? RecUI::Recording : RecUI::Idle; recLayout(); }
 
-    // phase: 0 = began, 1 = moved, 2 = ended / cancelled
     void recTouch(CCTouch* t, int phase) {
         if (!g_recording || !PlayLayer::get()) return;
 
@@ -487,7 +476,6 @@ namespace {
     }
 }
 
-// ---- Preview + settings popup ----
 class DotPreviewPopup : public geode::Popup {
 protected:
     struct Row { const char* key; const char* label; float lo; float hi; float step; };
@@ -566,4 +554,26 @@ protected:
         this->refresh();
     }
 
-    void onSide
+    void onSide(CCObject*) {
+        bool right = readCfg().right;
+        Mod::get()->setSettingValue<std::string>("dot-side", right ? "Left" : "Right");
+        this->refresh();
+    }
+
+    void refresh() {
+        for (int i = 0; i < ROWS; i++) {
+            double v = Mod::get()->getSettingValue<double>(s_rows[i].key);
+            m_values[i]->setString(fmt::format("{:.1f}", v).c_str());
+        }
+
+        auto c = readCfg();
+        auto win = CCDirector::get()->getWinSize();
+        m_sideSpr->setString(c.right ? "Side: Right" : "Side: Left");
+
+        float w = win.width * m_scale;
+        float h = win.height * m_scale;
+        CCPoint box[4] = { ccp(0.f, 0.f), ccp(w, 0.f), ccp(w, h), ccp(0.f, h) };
+        ccColor4F bg = {0.f, 0.f, 0.f, 0.5f};
+        ccColor4F edge = {1.f, 1.f, 1.f, 0.8f};
+
+        
