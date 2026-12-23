@@ -543,3 +543,4 @@ protected:
     bool init() {
         if (!Popup::init(420.f, 300.f)) return false;
         this->setTitle
+("Bot Click Dot Preview");
