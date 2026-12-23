@@ -41,7 +41,6 @@ namespace {
         return std::uniform_real_distribution<float>(lo, hi)(rng());
     }
 
-    // ---- Settings snapshot ------------------------------------------------
     struct DotCfg {
         float radius, margin, heightPct, step, maxDrift, opacity; // opacity 0..1
         bool right;
@@ -62,7 +61,6 @@ namespace {
         return c;
     }
 
-    // Home spot of the fallback dot, in game-screen coordinates.
     CCPoint basePos(DotCfg const& c, CCSize win) {
         float x = c.right ? win.width - c.margin : c.margin;
         x = c.right ? std::min(x, win.width - c.radius - 2.f)
@@ -90,18 +88,16 @@ namespace {
         return Clock::now() - t <= std::chrono::milliseconds(ms);
     }
 
-    // ========================================================================
-    //  Recorded finger data
-    // ========================================================================
-    struct Sample { float t, x, y; };   // ms since touch start, normalized x/y (0..1)
+    // ---- Recorded finger data ----
+    struct Sample { float t, x, y; };   // ms since touch start, normalized x/y
     struct Click  { std::vector<Sample> s; };
 
-    std::vector<Click> g_loaded;                       // used when a bot plays
-    std::vector<Click> g_take;                         // being recorded right now
+    std::vector<Click> g_loaded;
+    std::vector<Click> g_take;
     std::vector<Clock::time_point> g_takeStart;
     std::unordered_map<int, size_t> g_touchToClick;
     bool   g_recording = false;
-    size_t g_clickIdx  = 0;                            // which recorded click the bot is on
+    size_t g_clickIdx  = 0;
     int    g_lastIdx   = -1;
     Clock::time_point g_lastSpawn = Clock::now() - std::chrono::seconds(10);
 
@@ -157,9 +153,7 @@ namespace {
         (void)Mod::get()->saveData();
     }
 
-    // ========================================================================
-    //  Dot that follows a recorded finger path
-    // ========================================================================
+    // ---- Dot that follows a recorded finger path ----
     class FingerDot : public CCNode {
     protected:
         std::vector<Sample> m_path;
@@ -222,9 +216,7 @@ namespace {
         }
     };
 
-    // ========================================================================
-    //  Dots
-    // ========================================================================
+    // ---- Dots ----
     void removeDot(int key) {
         auto it = g_dots.find(key);
         if (it == g_dots.end()) return;
@@ -243,10 +235,7 @@ namespace {
 
     void spawnDot(int key, int clickIdx) {
         auto pl = PlayLayer::get();
-        if (!pl || !pl->m_uiLayer) {
-            log::info("BCD: no PlayLayer/UILayer, cannot draw");
-            return;
-        }
+        if (!pl || !pl->m_uiLayer) return;
 
         auto c   = readCfg();
         auto win = CCDirector::get()->getWinSize();
@@ -261,7 +250,6 @@ namespace {
         }
 
         if (!dot) {
-            // No recording for this click: small drift from the last position.
             g_offset.x = std::clamp(g_offset.x + randRange(-c.step, c.step), -c.maxDrift, c.maxDrift);
             g_offset.y = std::clamp(g_offset.y + randRange(-c.step, c.step), -c.maxDrift, c.maxDrift);
 
@@ -278,28 +266,20 @@ namespace {
         dot->setZOrder(10000);
         pl->m_uiLayer->addChild(dot);
         g_dots[key] = dot;
-        log::info("BCD: dot spawned (click #{}, recorded path: {})", clickIdx, usePath);
     }
 
-    // Called for every button press/release on a player in a real level.
-    // Both input hooks call this; a second press while held is ignored.
-    void onButton(const char* source, bool down, int button, bool secondPlayer) {
-        bool human   = recent(down ? g_lastHumanDown : g_lastHumanUp);
-        bool showAll = Mod::get()->getSettingValue<bool>("show-all-input");
-
-        log::info("BCD[{}]: {} button={} p2={} human={} showAll={}",
-                  source, down ? "press" : "release", button, secondPlayer, human, showAll);
-
+    void onButton(bool down, int button, bool secondPlayer) {
         int key = (button << 1) | (secondPlayer ? 1 : 0);
         if (!down) {
             removeDot(key); // always remove, so a dot can't get stuck
             return;
         }
 
-        if (human && !showAll) return; // real player: no dot
+        bool showAll = Mod::get()->getSettingValue<bool>("show-all-input");
+        if (recent(g_lastHumanDown) && !showAll) return; // real player: no dot
 
         if (!g_dots.count(key)) {
-            // Mirrored two-player presses within 40 ms share one recorded click.
+            // Two-player presses within 40 ms share one recorded click.
             auto now = Clock::now();
             int idx;
             if (g_lastIdx >= 0 && now - g_lastSpawn < std::chrono::milliseconds(40)) {
@@ -318,9 +298,7 @@ namespace {
         return pl && (pl->m_player1 == p || pl->m_player2 == p);
     }
 
-    // ========================================================================
-    //  Recording UI (big prompt, REC bar, hide button)
-    // ========================================================================
+    // ---- Recording UI ----
     enum class RecUI { Prompt, Idle, Recording, Collapsed };
 
     RecUI g_ui = RecUI::Idle;
@@ -369,7 +347,7 @@ namespace {
 
         auto addBtn = [&](const char* text, SEL_MenuHandler cb, float x, float y, float scale) {
             auto spr = ButtonSprite::create(text);
-            spr->setScale(scale); // scale the sprite so the tap animation keeps the size
+            spr->setScale(scale);
             auto btn = CCMenuItemSpriteExtra::create(spr, g_handler, cb);
             btn->setPosition(ccp(x, y));
             menu->addChild(btn);
@@ -404,15 +382,24 @@ namespace {
         }
     }
 
-    void recBuildUI(PlayLayer* pl) {
-        if (g_uiRoot) {
-            g_uiRoot->removeFromParent();
-            g_uiRoot = nullptr;
-        }
+    void recClear() {
         g_recording = false;
         g_take.clear();
         g_takeStart.clear();
         g_touchToClick.clear();
+    }
+
+    void recDestroyUI() {
+        recClear();
+        if (g_uiRoot) {
+            g_uiRoot->removeFromParent();
+            g_uiRoot = nullptr;
+        }
+        g_label = nullptr;
+    }
+
+    void recBuildUI(PlayLayer* pl) {
+        recDestroyUI();
         g_msg.clear();
 
         auto m = Mod::get();
@@ -426,37 +413,20 @@ namespace {
         g_uiRoot->setZOrder(9500);
         pl->m_uiLayer->addChild(g_uiRoot);
 
-        g_ui = RecUI::Prompt;   // big "Record this attempt?" button; nothing records until pressed
+        g_ui = RecUI::Prompt;
         recLayout();
     }
 
-    void recDestroyUI() {
-        g_recording = false;
-        g_take.clear();
-        g_takeStart.clear();
-        g_touchToClick.clear();
-        if (g_uiRoot) {
-            g_uiRoot->removeFromParent();
-            g_uiRoot = nullptr;
-        }
-        g_label = nullptr;
-    }
-
     void recStart() {
-        g_take.clear();
-        g_takeStart.clear();
-        g_touchToClick.clear();
+        recClear();
         g_recording = true;
         g_msg.clear();
         g_ui = RecUI::Recording;
         recLayout();
     }
 
-    // Save the take (called by Stop and when the level is completed).
     void recFinish() {
         if (!g_recording) return;
-        g_recording = false;
-        g_touchToClick.clear();
         if (!g_take.empty()) {
             g_loaded = g_take;
             saveRecording();
@@ -464,19 +434,14 @@ namespace {
         } else {
             g_msg = "Nothing recorded";
         }
-        g_take.clear();
-        g_takeStart.clear();
+        recClear();
         g_ui = RecUI::Idle;
         recLayout();
     }
 
-    // Throw the take away (death / restart).
     void recDiscard(std::string const& msg) {
         if (!g_recording) return;
-        g_recording = false;
-        g_take.clear();
-        g_takeStart.clear();
-        g_touchToClick.clear();
+        recClear();
         g_msg = msg;
         g_ui = RecUI::Idle;
         recLayout();
@@ -487,7 +452,7 @@ namespace {
     void recHide() { g_ui = RecUI::Collapsed; recLayout(); }
     void recShow() { g_ui = g_recording ? RecUI::Recording : RecUI::Idle; recLayout(); }
 
-    // phase: 0 = touch began, 1 = moved, 2 = ended / cancelled
+    // phase: 0 = began, 1 = moved, 2 = ended / cancelled
     void recTouch(CCTouch* t, int phase) {
         if (!g_recording || !PlayLayer::get()) return;
 
@@ -522,9 +487,7 @@ namespace {
     }
 }
 
-// ============================================================================
-//  Preview + settings popup
-// ============================================================================
+// ---- Preview + settings popup ----
 class DotPreviewPopup : public geode::Popup {
 protected:
     struct Row { const char* key; const char* label; float lo; float hi; float step; };
@@ -534,4 +497,73 @@ protected:
         {"dot-opacity",    "Opacity %",      5.f, 100.f, 5.f},
         {"left-margin",    "Edge distance",  5.f, 120.f, 5.f},
         {"dot-height",     "Height %",       5.f,  95.f, 5.f},
-        {"dot-drift-step", "Move per click", 0.f,  10
+        {"dot-drift-step", "Move per click", 0.f,  10.f, 0.5f},
+        {"dot-drift-max",  "Wander area",    0.f,  60.f, 5.f},
+    };
+
+    CCDrawNode*     m_draw    = nullptr;
+    ButtonSprite*   m_sideSpr = nullptr;
+    CCLabelBMFont*  m_values[ROWS] = {};
+    float           m_scale   = 1.f;
+
+    bool init() {
+        if (!Popup::init(420.f, 300.f)) return false;
+        this->setTitle("Finger Dot");
+
+        for (int i = 0; i < ROWS; i++) {
+            float y = 240.f - i * 32.f;
+
+            auto label = CCLabelBMFont::create(s_rows[i].label, "bigFont.fnt");
+            label->setAnchorPoint(ccp(0.f, 0.5f));
+            label->setScale(0.35f);
+            label->setPosition(ccp(18.f, y));
+            m_mainLayer->addChild(label);
+
+            this->addButton("-", ccp(145.f, y), i * 2);
+            this->addButton("+", ccp(225.f, y), i * 2 + 1);
+
+            m_values[i] = CCLabelBMFont::create("0", "bigFont.fnt");
+            m_values[i]->setScale(0.35f);
+            m_values[i]->setPosition(ccp(185.f, y));
+            m_mainLayer->addChild(m_values[i]);
+        }
+
+        auto win = CCDirector::get()->getWinSize();
+        m_scale = 155.f / win.width;
+
+        m_draw = CCDrawNode::create();
+        m_draw->setPosition(ccp(250.f, 130.f));
+        m_mainLayer->addChild(m_draw);
+
+        m_sideSpr = ButtonSprite::create("Side: Right");
+        m_sideSpr->setScale(0.6f);
+        auto side = CCMenuItemSpriteExtra::create(
+            m_sideSpr, this, menu_selector(DotPreviewPopup::onSide));
+        side->setPosition(ccp(327.f, 95.f));
+        m_buttonMenu->addChild(side);
+
+        this->refresh();
+        return true;
+    }
+
+    void addButton(const char* text, CCPoint pos, int tag) {
+        auto spr = ButtonSprite::create(text);
+        spr->setScale(0.6f);
+        auto btn = CCMenuItemSpriteExtra::create(
+            spr, this, menu_selector(DotPreviewPopup::onAdjust));
+        btn->setPosition(pos);
+        btn->setTag(tag);
+        m_buttonMenu->addChild(btn);
+    }
+
+    void onAdjust(CCObject* sender) {
+        int tag = static_cast<CCNode*>(sender)->getTag();
+        auto const& row = s_rows[tag / 2];
+        double dir = (tag % 2) ? 1.0 : -1.0;
+        double v = Mod::get()->getSettingValue<double>(row.key) + dir * row.step;
+        v = std::clamp(v, static_cast<double>(row.lo), static_cast<double>(row.hi));
+        Mod::get()->setSettingValue<double>(row.key, v);
+        this->refresh();
+    }
+
+    void onSide
