@@ -3,11 +3,11 @@
   "gd": {
     "android": "2.2091"
   },
-  "version": "v1.0.0",
+  "version": "v1.1.0",
   "id": "areoxgmd.bot-click-dot",
   "name": "Bot Click Dot",
   "developer": "areoxgmd",
-  "description": "Shows a dot on the side of the screen while a bot is holding a click.",
+  "description": "Shows a dot on the side of the screen while a bot is holding a click. Tap the Dot button on the main menu or pause screen to preview and edit it.",
   "settings": {
     "dot-side": {
       "type": "string",
@@ -16,33 +16,59 @@
       "name": "Dot side",
       "description": "Which side of the screen the dot appears on."
     },
-    "show-all-input": {
-      "type": "bool",
-      "default": false,
-      "name": "Show dot for ALL input (debug)",
-      "description": "Also show the dot for your own taps. Useful to test the dot itself."
-    },
     "dot-radius": {
       "type": "float",
       "default": 10.0,
       "min": 3.0,
       "max": 40.0,
-      "name": "Dot size"
-    },
-    "dot-jitter": {
-      "type": "float",
-      "default": 8.0,
-      "min": 0.0,
-      "max": 30.0,
-      "name": "Position variation",
-      "description": "How far the dot may wander from its zone, in pixels."
+      "name": "Dot size",
+      "control": { "slider": true, "input": true, "arrows": true, "arrow-step": 1.0, "slider-step": 0.5 }
     },
     "left-margin": {
       "type": "float",
       "default": 24.0,
       "min": 5.0,
       "max": 120.0,
-      "name": "Distance from screen edge"
+      "name": "Distance from edge",
+      "control": { "slider": true, "input": true, "arrows": true, "arrow-step": 1.0, "slider-step": 1.0 }
+    },
+    "dot-height": {
+      "type": "float",
+      "default": 50.0,
+      "min": 5.0,
+      "max": 95.0,
+      "name": "Height on screen (%)",
+      "description": "0 is the bottom of the screen, 100 is the top.",
+      "control": { "slider": true, "input": true, "arrows": true, "arrow-step": 1.0, "slider-step": 1.0 }
+    },
+    "dot-drift-step": {
+      "type": "float",
+      "default": 3.0,
+      "min": 0.0,
+      "max": 10.0,
+      "name": "Movement per click",
+      "description": "How far the dot can move from its last position on each click, in pixels.",
+      "control": { "slider": true, "input": true, "arrows": true, "arrow-step": 0.5, "slider-step": 0.5 }
+    },
+    "dot-drift-max": {
+      "type": "float",
+      "default": 20.0,
+      "min": 0.0,
+      "max": 60.0,
+      "name": "Max wander area",
+      "description": "The dot never strays further than this from its home spot, in pixels.",
+      "control": { "slider": true, "input": true, "arrows": true, "arrow-step": 1.0, "slider-step": 1.0 }
+    },
+    "dot-color": {
+      "type": "rgba",
+      "default": [255, 255, 255, 220],
+      "name": "Dot color"
+    },
+    "show-all-input": {
+      "type": "bool",
+      "default": false,
+      "name": "Show dot for ALL input (debug)",
+      "description": "Also show the dot for your own taps. Useful to test the dot itself."
     },
     "human-window-ms": {
       "type": "int",
@@ -50,12 +76,8 @@
       "min": 50,
       "max": 1000,
       "name": "Human input window (ms)",
-      "description": "A button event within this time of a real screen touch counts as human."
-    },
-    "dot-color": {
-      "type": "rgba",
-      "default": [255, 255, 255, 220],
-      "name": "Dot color"
+      "description": "A button event within this time of a real screen touch counts as human.",
+      "control": { "slider": true, "input": true }
     }
   }
 }
