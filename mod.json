@@ -3,18 +3,18 @@
   "gd": {
     "android": "2.2091"
   },
-  "version": "v1.1.0",
+  "version": "v1.2.0",
   "id": "areoxgmd.bot-click-dot",
   "name": "Bot Click Dot",
   "developer": "areoxgmd",
-  "description": "Shows a dot on the side of the screen while a bot is holding a click. Tap the Dot button on the main menu or pause screen to preview and edit it.",
+  "description": "Shows a dot while a bot is holding a click. Can record your finger and replay its movement for bot clicks. Tap the Dot button on the main menu or pause screen to preview and edit it.",
   "settings": {
     "dot-side": {
       "type": "string",
       "default": "Left",
       "one-of": ["Left", "Right"],
       "name": "Dot side",
-      "description": "Which side of the screen the dot appears on."
+      "description": "Which side of the screen the dot appears on when there is no recorded finger path."
     },
     "dot-radius": {
       "type": "float",
@@ -23,6 +23,14 @@
       "max": 40.0,
       "name": "Dot size",
       "control": { "slider": true, "input": true, "arrows": true, "arrow-step": 1.0, "slider-step": 0.5 }
+    },
+    "dot-opacity": {
+      "type": "float",
+      "default": 85.0,
+      "min": 5.0,
+      "max": 100.0,
+      "name": "Dot opacity (%)",
+      "control": { "slider": true, "input": true, "arrows": true, "arrow-step": 5.0, "slider-step": 1.0 }
     },
     "left-margin": {
       "type": "float",
@@ -61,8 +69,26 @@
     },
     "dot-color": {
       "type": "rgba",
-      "default": [255, 255, 255, 220],
+      "default": [255, 255, 255, 255],
       "name": "Dot color"
+    },
+    "enable-recording": {
+      "type": "bool",
+      "default": false,
+      "name": "Enable finger recording",
+      "description": "Inside a level, shows a 'Record this attempt?' button. Nothing records until you press it."
+    },
+    "hide-record-ui": {
+      "type": "bool",
+      "default": false,
+      "name": "Hide recording buttons",
+      "description": "Removes the record prompt and the REC bar from levels."
+    },
+    "use-recorded-finger": {
+      "type": "bool",
+      "default": true,
+      "name": "Use recorded finger for bot clicks",
+      "description": "When a bot clicks, the dot follows the finger path you recorded for that level."
     },
     "show-all-input": {
       "type": "bool",
